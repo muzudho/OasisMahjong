@@ -1,0 +1,82 @@
+using Bakelite;
+
+namespace OasisMahjong;
+
+internal sealed partial class MatchForm
+{
+    internal static int CheckUi(string folder)
+    {
+        void Require(bool ok, string step)
+        {
+            if (!ok) throw new InvalidOperationException(step);
+        }
+        using var room = new MatchForm([EngineSpec.Default()],[]);
+        void Render(string name)
+        {
+            using var image = new Bitmap(room.ClientSize.Width,room.ClientSize.Height);
+            using var graphics = Graphics.FromImage(image);
+            room.OnPaint(new PaintEventArgs(graphics, room.ClientRectangle));
+            image.Save(Path.Combine(folder,name + ".png"));
+        }
+        Render("setup");
+        Require(room.targets.Count >= 9,"setup controls");
+        foreach (int count in new[] {1,2,3,4})
+        {
+            var sample = new Session(Enumerable.Range(0,4).Select(i => new Player($"P{i}", i < count ? null : EngineSpec.Default())).ToArray());
+            Require(sample.Covered == (count > 1) && (sample.Visible == null) == (count > 1),"seat count");
+        }
+        // Set all four seats to human.
+        Array.Fill(room.selected,0);
+        room.StartGame();
+        var s = room.session!;
+        Render("mask");
+        Require(s.Covered && s.Visible == null && room.targets.Count == 2, "initial mask");
+        try { s.Play(s.Game.Legal[0]); throw new Exception("cover bypass"); }
+        catch (InvalidOperationException) { }
+        room.targets[0].Click();
+        Render("hand");
+        Require(s.Visible?.Hand.Length == 14 && s.Visible.Seat == 0, "own hand");
+        room.OnDeactivate(EventArgs.Empty);
+        Render("closed");
+        Require(s.Covered && s.Visible == null && room.targets.Count == 2, "focus cover");
+        int switches = 1;
+        var rng = new Random(45);
+        // Test the same mouse targets used by the player: reveal, select a tile, confirm.
+        room.targets[0].Click();
+        Render("open");
+        room.targets.First(t => t.Area.Top == 515).Click();
+        Render("selected");
+        room.targets.Single(t => t.Area.Left == 901).Click();
+        Render("handoff");
+        Require(s.Covered && s.Visible == null && room.targets.Count == 2,"discard click");
+        while (s.Game.Result == null)
+        {
+            if (s.Covered) s.Reveal();
+            int old = s.Game.Seat;
+            var view = s.Visible!;
+            s.Play(view.Legal[rng.Next(view.Legal.Length)]);
+            if (s.Game.Result == null && old != s.Game.Seat)
+            {
+                Require(s.Covered && s.Visible == null,"handoff");
+                switches++;
+            }
+        }
+        Require(switches > 0 && s.Visible == null,"end");
+        Render("result");
+        room.session = new Session(Enumerable.Range(0,4)
+            .Select(i => new Player($"CPU {i+1}",EngineSpec.Default() with
+            {
+                Options = new Dictionary<string,string> { ["RandomOnly"] = (i == 3).ToString(), ["Seed"] = "101" }
+            })).ToArray());
+        var cpu = room.session;
+        Task.Run(async () =>
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            while (cpu.Game.Result == null) await cpu.Think(limit.Token);
+            Require(File.Exists(cpu.Save()), "record");
+        }).GetAwaiter().GetResult();
+        Render("computer");
+        room.OnFormClosing(new FormClosingEventArgs(CloseReason.UserClosing,false));
+        return 0;
+    }
+}

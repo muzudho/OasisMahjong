@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+artifacts/
+engines/
+*.user
+tmp/
+docs/owner-muzudho/

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.muzudho.oasismahjong.local-match",
+  "title": "麻雀ローカルマッチ",
+  "caption": "四人打ち・東一局　1〜4人で手牌を隠して交代",
+  "executable": "OasisMahjong.exe",
+  "version": "0.1.0",
+  "minimumGameOasisVersion": "5.0.0",
+  "lobbyBadge": "MAHJONG",
+  "gameRecordFolderKey": "Mahjong",
+  "gameRecordFolders": {
+    "relativeTo": "lobbyData",
+    "file": "reports/oasismahjong-local/record-folders.json"
+  }
+}
