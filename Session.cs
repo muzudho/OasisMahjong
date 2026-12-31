@@ -9,17 +9,28 @@ internal sealed record Player(string Name, EngineSpec? Engine = null)
 }
 
 // Only the current human can obtain a private view. A closed cover has no tile controls or cached hand.
-internal sealed class Session(Player[] players) : IAsyncDisposable
+internal sealed class Session(Player[] players, MatchLength length = MatchLength.Single) : IAsyncDisposable
 {
     readonly EngineClient?[] clients = new EngineClient?[4];
-    readonly DateTimeOffset started = DateTimeOffset.UtcNow;
+    readonly Guid matchId = Guid.NewGuid();
+    int handNumber = 1;
+    DateTimeOffset started = DateTimeOffset.UtcNow;
     int viewer = -1;
-    public Table Game { get; } = new();
-    public Player[] Seats => players;
-    public bool Human => players[Game.Seat].Engine == null;
+    public Table Game { get; private set; } = new(Round.First(length));
+    public Player[] Seats => Enumerable.Range(0,4).Select(i => players[Game.Round.Player(i)]).ToArray();
+
+    public void NextHand()
+    {
+        var next = Game.NextRound ?? throw new InvalidOperationException("次局がありません。");
+        Hide();
+        Game = new Table(next);
+        started = DateTimeOffset.UtcNow;
+        handNumber++;
+    }
+    public bool Human => players[Game.Round.Player(Game.Seat)].Engine == null;
     public bool Shared => players.Count(p => p.Engine == null) >= 2;
     public bool Covered => Game.Result == null && Human && Shared && viewer != Game.Seat;
-    public string Label(int seat) => Table.Winds[seat] + "家　" + players[seat].Name;
+    public string Label(int seat) => Table.Winds[seat] + "家　" + players[Game.Round.Player(seat)].Name;
     public Bakelite.View? Visible => Human && Game.Result == null && !Covered ? Game.Observe() : null;
     public void Hide() => viewer = -1;
     public void Reveal()
@@ -38,7 +49,7 @@ internal sealed class Session(Player[] players) : IAsyncDisposable
 
     public async Task Think(CancellationToken token)
     {
-        int seat = Game.Seat;
+        int seat = Game.Round.Player(Game.Seat);
         if (Human || Game.Result != null) throw new InvalidOperationException();
         Hide();
         var client = clients[seat] ??= await EngineClient.Start(players[seat].Engine!,token);
@@ -57,17 +68,21 @@ internal sealed class Session(Player[] players) : IAsyncDisposable
         Directory.CreateDirectory(directory);
         var record = new
         {
-            schemaVersion = 2, game = "Mahjong", rules = "east-single-v2", startedAt = started,
-            finishedAt = DateTimeOffset.UtcNow, seats = players.Select((p,i) => new
+            schemaVersion = 3, game = "Mahjong", rules = "four-seat-v3", matchId, handNumber,
+            length = length.ToString(), round = Game.Round, finished = Game.NextRound == null,
+            nextRound = Game.NextRound, ranking = Game.NextRound == null ? Game.Ranking : null,
+            finalSticksSeat = Game.FinalSticksSeat, startedAt = started,
+            finishedAt = DateTimeOffset.UtcNow, seats = Seats.Select((p,i) => new
             {
-                seat = Table.Winds[i], name = p.Name, computer = p.Engine != null, engine = clients[i]?.Participant
+                seat = Table.Winds[i], name = p.Name, computer = p.Engine != null, playerIndex = Game.Round.Player(i), engine = clients[Game.Round.Player(i)]?.Participant
             }),
             discards = Game.Rivers, melds = Game.Open,
             result = Game.Result, winner = Game.Winner, yaku = Game.Yaku, winningHand = Game.WinningHand,
             winningTile = Game.Winner < 0 ? (int?)null : Game.History[^1].Action.Tile,
             discarder = Game.Winner >= 0 ? Game.From : -1,
             doraIndicator = Game.DoraIndicator, uraIndicator = Game.UraIndicator, score = Game.Score,
-            startingPoints = Table.StartingPoints, points = Enumerable.Range(0,4).Select(Game.Points).ToArray(),
+            indicators = Game.Indicators, uraIndicators = Game.UraIndicators,
+            startingPoints = Game.Round.Initial, points = Enumerable.Range(0,4).Select(Game.Points).ToArray(),
             transfers = Game.Transfers, deposits = Game.Deposits, pot = Game.Pot, tenpai = Game.Tenpai,
             actions = Game.History.Where(a => a.Action.Kind != "pass").Select(a => new {seat = a.Seat, move = a.Action})
         };

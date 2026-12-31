@@ -21,7 +21,8 @@ internal sealed partial class MatchForm : Form
 
     public MatchForm(List<EngineSpec> engines, List<string> humans, bool reported = true)
     {
-        Text = "ゲームオアシス   /   麻雀   •   OasisMahjong";
+        var version = typeof(MatchForm).Assembly.GetName().Version!;
+        Text = $"ゲームオアシス   /   麻雀   •   OasisMahjong   v{version.ToString(3)}";
         folderReported = reported;
         AutoScaleMode = AutoScaleMode.None;
         ClientSize = new(1120,720);
@@ -57,9 +58,26 @@ internal sealed partial class MatchForm : Form
         Update();
     }
 
+    MatchLength length = MatchLength.Single;
+
+    void ContinueMatch()
+    {
+        session!.NextHand();
+        notice = "";
+        ResetChoice();
+        Redraw();
+        Schedule();
+    }
+
     void StartGame()
     {
-        session = new Session(selected.Select(i => choices[i]).ToArray());
+        // 連荘・親交代の後でも同じ人に端末を渡せるよう、開始時の席を名札に残す。
+        var players = selected.Select((index,i) =>
+        {
+            var player = choices[index];
+            return player.Name == "人間" ? player with { Name = $"人間{ i+1 }" } : player;
+        }).ToArray();
+        session = new Session(players,length);
         notice = "";
         ResetChoice();
         Redraw();
@@ -111,7 +129,7 @@ internal sealed partial class MatchForm : Form
         old.Hide();
         ResetChoice();
         Redraw();
-        if (old.Game.Result == null && MessageBox.Show(this,"この一局を中断して卓の設定へ戻りますか？","麻雀",
+        if (old.Game.Result == null && MessageBox.Show(this,"この対局を中断して卓の設定へ戻りますか？","麻雀",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) { Schedule(); return; }
         session = null;
         notice = "";

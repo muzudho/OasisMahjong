@@ -33,7 +33,14 @@ internal sealed partial class MatchForm
             room.OnPaint(new PaintEventArgs(graphics, room.ClientRectangle));
             image.Save(Path.Combine(folder,name + ".png"));
         }
+        Require(room.Text.Contains("v0.3.0"),"caption version");
         Render("setup");
+        room.targets[2].Click();
+        Render("half");
+        Require(room.length == MatchLength.Half,"half");
+        room.targets[1].Click();
+        Render("east");
+        Require(room.length == MatchLength.East,"east");
         Require(room.targets.Count >= 9,"setup controls");
         foreach (int count in new[] {1,2,3,4})
         {
@@ -78,6 +85,12 @@ internal sealed partial class MatchForm
         }
         Require(switches > 0 && s.Visible == null,"end");
         Render("result");
+        if (s.Game.NextRound is { } following)
+        {
+            room.targets.Single(t => t.Area.Left == 865).Click();
+            Require(s.Game.Round == following && s.Covered && s.Visible == null,"next hand cover");
+            Render("next");
+        }
         room.session = new Session(Enumerable.Range(0,4)
             .Select(i => new Player($"CPU {i+1}",EngineSpec.Default() with
             {
