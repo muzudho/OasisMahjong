@@ -39,9 +39,11 @@ internal static class Program
                 Directory.CreateDirectory(testRecords);
                 return MatchForm.CheckUi(Path.GetFullPath(folder));
             }
+            bool smoke = args is ["--test-launch", _];
+
             var humans = new List<string>();
             var players = new List<EngineSpec>();
-            if (args is ["--game-oasis-launch", var request])
+            if (args is ["--game-oasis-launch" or "--test-launch", var request])
             {
                 var launch = LocalApplicationRequest.Read(request);
                 humans.AddRange(launch.HumanEntries.Select(h => h.Name));
@@ -61,10 +63,19 @@ internal static class Program
                     Options = new Dictionary<string, string> { ["RandomOnly"] = "true" } });
                 players.Add(bakelite with { Name = "ベークライト 標準", EntryId = "bakelite-baseline" });
             }
-            ReportFolders();
+            // The lobby report is optional for play. A missing reports folder must not prevent a game.
+            bool reported = TryReportFolders();
             ApplicationConfiguration.Initialize();
             players.Sort((a, b) => IsBeginner(a).CompareTo(IsBeginner(b)));
-            Application.Run(new MatchForm(players, humans));
+            using var form = new MatchForm(players, humans, reported);
+            if (smoke)
+            {
+                form.Opacity = 0;
+                form.ShowInTaskbar = false;
+                form.Shown += (_,_) => form.BeginInvoke(() => form.VerifyLaunch());
+            }
+            Application.Run(form);
+            if (smoke && !form.LaunchChecked) return 1;
             return 0;
         }
         catch (Exception error)
@@ -78,10 +89,31 @@ internal static class Program
     private static bool IsBeginner(EngineSpec spec) =>
         spec.Options?.TryGetValue("RandomOnly", out var value) == true && bool.TryParse(value, out bool random) && random;
 
+    private static bool TryReportFolders()
+    {
+        try { ReportFolders(); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static void ReportFolders()
     {
         var path = Path.Combine(LobbyRoot, "reports", "oasismahjong-local", "record-folders.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        LocalLeague.Write(path, new { schemaVersion = 1, folders = new[] { new { id = "default", label = "ローカル対局", directory = RecordRoot } } });
+        var report = new { schemaVersion = 1, folders = new[] { new { id = "default", label = "ローカル対局", directory = RecordRoot } } };
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                LocalLeague.Write(path, report);
+                return;
+            }
+            catch (DirectoryNotFoundException) when (attempt < 2)
+            {
+                Thread.Sleep(80);
+            }
+        }
     }
 }

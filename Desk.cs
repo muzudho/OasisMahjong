@@ -46,6 +46,8 @@ internal sealed partial class MatchForm
         }
         Say(g,new(104,484,930,35),"人間が２人以上のときは交代のたびに手牌を隠します。全席をCPUにすると観戦できます。",18,Paper);
         Say(g,new(104,523,920,34),"一翻しばり・喰いタンあり・頭ハネ。カン、ドラ、点数計算なし。",17,Muted);
+        if (!folderReported)
+            Say(g,new(104,556,958,32),"牌譜の保存先をロビーに登録できませんでした。対局は続けられます。",16,Gold);
         ButtonAt(g,new(104,597,224,60),"遊び方と役",Help);
         ButtonAt(g,new(630,597,380,60),"東一局を始める　▶",StartGame,true);
     }

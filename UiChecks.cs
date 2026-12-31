@@ -4,6 +4,21 @@ namespace OasisMahjong;
 
 internal sealed partial class MatchForm
 {
+    public bool LaunchChecked { get; private set; }
+
+    public void VerifyLaunch()
+    {
+        // Exercise an actual message loop, the lobby player projection and the handoff cover.
+        if (choices.Length >= 4 && choices[1].Name == "A" && choices[2].Name == "B")
+        {
+            selected[0] = 1;
+            selected[1] = 2;
+            StartGame();
+            LaunchChecked = session is { Covered:true, Visible:null } && targets.Count == 2;
+        }
+        Close();
+    }
+
     internal static int CheckUi(string folder)
     {
         void Require(bool ok, string step)

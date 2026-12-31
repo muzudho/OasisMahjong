@@ -7,6 +7,7 @@ namespace OasisMahjong;
 internal sealed partial class MatchForm : Form
 {
     readonly Player[] choices;
+    readonly bool folderReported;
     readonly int[] selected = new int[4];
     readonly System.Windows.Forms.Timer timer = new() { Interval = 360 };
     readonly CancellationTokenSource lifetime = new();
@@ -18,9 +19,10 @@ internal sealed partial class MatchForm : Form
     float scale, left, top;
     const int W = 1120, H = 720;
 
-    public MatchForm(List<EngineSpec> engines, List<string> humans)
+    public MatchForm(List<EngineSpec> engines, List<string> humans, bool reported = true)
     {
         Text = "ゲームオアシス   /   麻雀   •   OasisMahjong";
+        folderReported = reported;
         AutoScaleMode = AutoScaleMode.None;
         ClientSize = new(1120,720);
         MinimumSize = new(820,560);
