@@ -5,13 +5,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;engines/**</DefaultItemExcludes>
     <GameOasisRoot Condition="'$(GameOasisRoot)' == ''">$(MSBuildThisFileDirectory)../KifuwarabeGo2026</GameOasisRoot>
     <BakeliteRoot Condition="'$(BakeliteRoot)' == ''">$(MSBuildThisFileDirectory)../KifuwarabeMahjongBakelite</BakeliteRoot>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(BakeliteRoot)/Hand.cs" Link="Rules/Hand.cs" />
+    <Compile Include="$(BakeliteRoot)/Scoring.cs" Link="Rules/Scoring.cs" />
     <Compile Include="$(BakeliteRoot)/Table.cs" Link="Rules/Table.cs" />
     <ProjectReference Include="$(GameOasisRoot)/GameOasis.Shared/GameOasis.Shared.csproj" />
     <None Update="local-app.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

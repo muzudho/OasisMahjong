@@ -88,7 +88,13 @@ internal sealed partial class MatchForm
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             while (cpu.Game.Result == null) await cpu.Think(limit.Token);
-            Require(File.Exists(cpu.Save()), "record");
+            using var record = System.Text.Json.JsonDocument.Parse(File.ReadAllText(cpu.Save()));
+            var result = record.RootElement;
+            var points = result.GetProperty("points").EnumerateArray().Select(v => v.GetInt32());
+            Require(points.SequenceEqual(Enumerable.Range(0,4).Select(cpu.Game.Points)), "record points");
+            if (cpu.Game.Score is { } score)
+                Require(result.GetProperty("score").GetProperty("points").GetInt32() == score.Points, "record score");
+            else Require(result.GetProperty("tenpai").GetArrayLength() == 4, "record draw");
         }).GetAwaiter().GetResult();
         Render("computer");
         room.OnFormClosing(new FormClosingEventArgs(CloseReason.UserClosing,false));

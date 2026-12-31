@@ -34,7 +34,7 @@ internal sealed partial class MatchForm
     void Setup(Graphics g)
     {
         Say(g,new(100,48,880,60),"麻雀　東一局",40,Paper,true);
-        Say(g,new(103,111,940,34),"四人打ち  /  和了勝負　　各席をクリックして、人間か思考エンジンを選んでください。",19,Mint);
+        Say(g,new(103,111,940,34),"四人打ち  /  東一局　　各席をクリックして、人間か思考エンジンを選んでください。",19,Mint);
         for (int i = 0; i < 4; i++)
         {
             int index = i, y = 175 + i*76;
@@ -45,7 +45,7 @@ internal sealed partial class MatchForm
             ButtonAt(g,new(940,y,70,55),"◀",() => { selected[index] = (selected[index]+choices.Length-1)%choices.Length; Redraw(); });
         }
         Say(g,new(104,484,930,35),"人間が２人以上のときは交代のたびに手牌を隠します。全席をCPUにすると観戦できます。",18,Paper);
-        Say(g,new(104,523,920,34),"一翻しばり・喰いタンあり・頭ハネ。カン、ドラ、点数計算なし。",17,Muted);
+        Say(g,new(104,523,920,34),"一翻しばり・喰いタンあり・頭ハネ。25,000点持ち。ドラ・裏ドラあり、カンなし。",17,Muted);
         if (!folderReported)
             Say(g,new(104,556,958,32),"牌譜の保存先をロビーに登録できませんでした。対局は続けられます。",16,Gold);
         ButtonAt(g,new(104,597,224,60),"遊び方と役",Help);
@@ -62,7 +62,7 @@ internal sealed partial class MatchForm
             "ポンは同じ２枚、チーは左隣（直前の席）の捨て牌で順子を作ります。鳴いたらリーチ不可。食い替え禁止。\n"+
             "鳴くときは、２～８だけで揃える断么九や、三元牌・東・自風の刻子を狙うと安心です。\n"+
             "自分の河に待ち牌があるとロン不可。見逃すと次のツモまで、リーチ後なら終局までロン不可です。\n\n"+
-            "東一局のみ。70回のツモで流局。カン・点数計算なし。詳しい採用役はREADME参照。\n"+
+            "東一局のみ。70回のツモで流局。リーチは千点。流局はノーテン罰符3,000点。詳しい採用役はREADME参照。\n"+
             "人間が複数なら、手番や鳴きの確認の前に席名を見て端末を渡し、自分でふたを開けてください。",
             "遊び方　/　四人麻雀");
     }
@@ -100,7 +100,8 @@ internal sealed partial class MatchForm
     void Board(Graphics g, Session s)
     {
         var game = s.Game;
-        Say(g,new(28,12,320,47),"東一局　 /　四人麻雀",25,Paper,true);
+        Say(g,new(24,12,117,47),"東一局",25,Paper,true);
+        Say(g,new(141,12,236,47),$"ドラ表示 {Tile.Name(game.DoraIndicator)}　供託 {game.Pot:N0}",16,Mint);
         Say(g,new(390,12,340,47),game.Event,21,Gold,true,true);
         Say(g,new(799,12,125,47),$"残り {game.Remaining} 枚",18,Mint);
         ButtonAt(g,new(933,12,74,40),"説明",Help);
@@ -111,7 +112,10 @@ internal sealed partial class MatchForm
             bool active = i == (game.Result == null ? game.Seat : game.Winner);
             Fill(g,new(x,y,531,186),active ? Jade : PanelInk);
             Say(g,new(x+15,y+4,295,34),(active ? "▶ " : "") + s.Label(i),18,active ? Gold : Paper,true);
-            if (game.Ready(i)) Say(g,new(x+309,y+4,79,34),"リーチ",16,Gold,true);
+            string state = game.Tenpai is { } waits ? (waits[i] ? "聴牌" : "ノーテン") : game.Ready(i) ? "リーチ" : "";
+            int points = game.Points(i);
+            string delta = game.Result == null ? "" : $" ({points-Table.StartingPoints:+#,0;-#,0;±0})";
+            Say(g,new(x+294,y+4,234,34),$"{state}　{points:N0}{delta}",16,active ? Gold : Paper,true,true);
             int n = 0;
             foreach (var discard in game.Rivers[i])
             {
@@ -130,10 +134,28 @@ internal sealed partial class MatchForm
         }
         if (game.Result != null)
         {
-            string result = game.Winner < 0 ? "流局" : $"{s.Label(game.Winner)}　{game.Result}　{game.Yaku}";
-            Say(g,new(24,460,1070,54),result,23,Gold,true);
-            int k = 0;
-            foreach (int t in game.WinningHand) Stone(g,t,30+63*k++,529,57,76);
+            if (game.Score is { } score)
+            {
+                string value = score.Yakuman > 0 ? score.Limit : $"{score.Fu}符 {score.Han}翻　{score.Limit}";
+                string payment = game.From >= 0 ? Table.Winds[game.From] + "家が支払い"
+                    : game.Winner == 0 ? $"{score.ChildPays:N0}点オール"
+                    : $"子 {score.ChildPays:N0}点　親 {score.DealerPays:N0}点";
+                string sticks = game.Deposits > 0 ? $"　供託 ＋{game.Deposits:N0}点" : "";
+                Say(g,new(24,456,1070,43),$"{Table.Winds[game.Winner]}家　{game.Result}　{value}　{score.Points:N0}点　{payment}{sticks}",22,Gold,true);
+                string tags = string.Join("　",score.Awards.Select(a => a.Han == 0 ? a.Name : $"{a.Name} {a.Han}翻"));
+                Say(g,new(24,499,1070,35),tags,17,Paper,true);
+                int k = 0;
+                foreach (int t in game.WinningHand) Stone(g,t,30+60*k++,540,54,72);
+                if (game.UraIndicator is int ura)
+                    Say(g,new(885,548,210,54),$"裏ドラ表示　{Tile.Name(ura)}",18,Mint);
+            }
+            else
+            {
+                int count = game.Tenpai!.Count(t => t);
+                string transfer = count is 0 or 4 ? "点棒の移動なし" : "ノーテン罰符　合計3,000点";
+                Say(g,new(24,460,1070,54),$"流局　　聴牌 {count} 人　　{transfer}",23,Gold,true);
+                if (game.Pot > 0) Say(g,new(24,520,1070,40),$"供託 {game.Pot:N0} 点は卓に残ります。「もう一局」で持ち点と供託をリセットします。",18,Paper);
+            }
             Say(g,new(28,626,475,52),notice,17,Muted);
             ButtonAt(g,new(643,626,202,52),"卓の設定へ",ResetGame);
             ButtonAt(g,new(865,626,223,52),"もう一局",async () => { session = null; Redraw(); await Retire(s); if (!closing) StartGame(); },true);

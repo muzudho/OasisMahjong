@@ -57,13 +57,18 @@ internal sealed class Session(Player[] players) : IAsyncDisposable
         Directory.CreateDirectory(directory);
         var record = new
         {
-            schemaVersion = 1, game = "Mahjong", rules = "east-single-v1", startedAt = started,
+            schemaVersion = 2, game = "Mahjong", rules = "east-single-v2", startedAt = started,
             finishedAt = DateTimeOffset.UtcNow, seats = players.Select((p,i) => new
             {
                 seat = Table.Winds[i], name = p.Name, computer = p.Engine != null, engine = clients[i]?.Participant
             }),
             discards = Game.Rivers, melds = Game.Open,
             result = Game.Result, winner = Game.Winner, yaku = Game.Yaku, winningHand = Game.WinningHand,
+            winningTile = Game.Winner < 0 ? (int?)null : Game.History[^1].Action.Tile,
+            discarder = Game.Winner >= 0 ? Game.From : -1,
+            doraIndicator = Game.DoraIndicator, uraIndicator = Game.UraIndicator, score = Game.Score,
+            startingPoints = Table.StartingPoints, points = Enumerable.Range(0,4).Select(Game.Points).ToArray(),
+            transfers = Game.Transfers, deposits = Game.Deposits, pot = Game.Pot, tenpai = Game.Tenpai,
             actions = Game.History.Where(a => a.Action.Kind != "pass").Select(a => new {seat = a.Seat, move = a.Action})
         };
         string path = Path.Combine(directory, "record.json");
