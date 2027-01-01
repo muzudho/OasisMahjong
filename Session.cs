@@ -9,14 +9,16 @@ internal sealed record Player(string Name, EngineSpec? Engine = null)
 }
 
 // Only the current human can obtain a private view. A closed cover has no tile controls or cached hand.
-internal sealed class Session(Player[] players, MatchLength length = MatchLength.Single) : IAsyncDisposable
+internal sealed class Session(Player[] players, MatchLength length = MatchLength.Single, Table? initialGame = null,
+    MatchRules? rules = null) : IAsyncDisposable
 {
     readonly EngineClient?[] clients = new EngineClient?[4];
     readonly Guid matchId = Guid.NewGuid();
     int handNumber = 1;
     DateTimeOffset started = DateTimeOffset.UtcNow;
     int viewer = -1;
-    public Table Game { get; private set; } = new(Round.First(length));
+    public Table Game { get; private set; } = initialGame ?? new(Round.First(length,rules));
+    public string PlayerName(int index) => players[index].Name;
     public Player[] Seats => Enumerable.Range(0,4).Select(i => players[Game.Round.Player(i)]).ToArray();
 
     public void NextHand()
@@ -68,8 +70,9 @@ internal sealed class Session(Player[] players, MatchLength length = MatchLength
         Directory.CreateDirectory(directory);
         var record = new
         {
-            schemaVersion = 3, game = "Mahjong", rules = "four-seat-v3", matchId, handNumber,
-            length = length.ToString(), round = Game.Round, finished = Game.NextRound == null,
+            schemaVersion = 5, game = "Mahjong", rules = "four-seat-v5", matchId, handNumber,
+            length = Game.Round.Length.ToString(), round = Game.Round, finished = Game.NextRound == null,
+            matchRules = Game.Round.Rules, endReason = Game.EndReason?.ToString(), finalStandings = Game.FinalStandings,
             nextRound = Game.NextRound, ranking = Game.NextRound == null ? Game.Ranking : null,
             finalSticksSeat = Game.FinalSticksSeat, startedAt = started,
             finishedAt = DateTimeOffset.UtcNow, seats = Seats.Select((p,i) => new
@@ -78,6 +81,7 @@ internal sealed class Session(Player[] players, MatchLength length = MatchLength
             }),
             discards = Game.Rivers, melds = Game.Open,
             result = Game.Result, winner = Game.Winner, yaku = Game.Yaku, winningHand = Game.WinningHand,
+            abortReason = Game.AbortReason, nagashiWinners = Game.NagashiWinners,
             winningTile = Game.Winner < 0 ? (int?)null : Game.History[^1].Action.Tile,
             discarder = Game.Winner >= 0 ? Game.From : -1,
             doraIndicator = Game.DoraIndicator, uraIndicator = Game.UraIndicator, score = Game.Score,

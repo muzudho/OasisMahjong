@@ -59,6 +59,7 @@ internal sealed partial class MatchForm : Form
     }
 
     MatchLength length = MatchLength.Single;
+    MatchRules matchRules = new(true,true,30000,10,20);
 
     void ContinueMatch()
     {
@@ -77,7 +78,7 @@ internal sealed partial class MatchForm : Form
             var player = choices[index];
             return player.Name == "人間" ? player with { Name = $"人間{ i+1 }" } : player;
         }).ToArray();
-        session = new Session(players,length);
+        session = new Session(players,length,rules:matchRules);
         notice = "";
         ResetChoice();
         Redraw();

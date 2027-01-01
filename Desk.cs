@@ -54,10 +54,11 @@ internal sealed partial class MatchForm
             ButtonAt(g,new(940,y,70,55),"◀",() => { selected[index] = (selected[index]+choices.Length-1)%choices.Length; Redraw(); });
         }
         Say(g,new(104,484,930,35),"人間が２人以上のときは交代のたびに手牌を隠します。全席をCPUにすると観戦できます。",18,Paper);
-        Say(g,new(104,523,920,34),"一翻しばり・喰いタンあり・頭ハネ。25,000点持ち。赤五は各色１枚。一発・カンあり。",17,Muted);
+        Say(g,new(104,523,920,34),$"延長{(matchRules.Extend ? "あり" : "なし")}・アガリやめ{(matchRules.AgariYame ? "あり" : "なし")}　{matchRules.ReturnPoints:N0}点返し　ウマ {matchRules.UmaSecond}–{matchRules.UmaFirst}",17,Muted);
         if (!folderReported)
             Say(g,new(104,556,958,32),"牌譜の保存先をロビーに登録できませんでした。対局は続けられます。",16,Gold);
         ButtonAt(g,new(104,597,224,60),"遊び方と役",Help);
+        ButtonAt(g,new(343,597,270,60),"終局・成績の設定",ConfigureMatch);
         ButtonAt(g,new(630,597,380,60),"対局を始める　▶",StartGame,true);
     }
 
@@ -73,7 +74,7 @@ internal sealed partial class MatchForm
             "自分の河に待ち牌があるとロン不可。見逃すと次のツモまで、リーチ後なら終局までロン不可です。\n\n"+
             "暗槓・加槓は手牌の下、大明槓は捨て牌への応答から選びます。赤い５はドラです。\n"+
             "リーチ後の一巡は一発の機会です。鳴きやカンが入ると消えます。親の和了・聴牌で連荘します。\n"+
-            "東一局は一局で終了。東風戦は東４局、半荘は南４局まで。最終局の親交代か、誰かがマイナスで終了です。\n"+
+            "東風戦・半荘の延長、アガリやめ、ウマ・オカは開始前の［終局・成績の設定］で変更できます。東一局は練習用です。\n"+
             "人間が複数なら、手番や鳴きの確認の前に席名を見て端末を渡し、自分でふたを開けてください。",
             "遊び方　/　四人麻雀");
     }
@@ -154,7 +155,7 @@ internal sealed partial class MatchForm
             bool active = i == (game.Result == null ? game.Seat : game.Winner);
             Fill(g,new(x,y,531,177),active ? Jade : PanelInk);
             Say(g,new(x+15,y+4,295,34),(active ? "▶ " : "") + s.Label(i),18,active ? Gold : Paper,true);
-            string state = !game.Aborted && game.Tenpai is { } waits ? (waits[i] ? "聴牌" : "ノーテン") : game.Ready(i) && game.Result == null ? "リーチ" : "";
+            string state = game.NagashiWinners.Contains(i) ? "流し満貫" : !game.Aborted && game.NagashiWinners.Length == 0 && game.Tenpai is { } waits ? (waits[i] ? "聴牌" : "ノーテン") : game.Ready(i) && game.Result == null ? "リーチ" : "";
             int points = game.Points(i);
             string delta = game.Result == null ? "" : $" ({points-game.Round.Initial[i]:+#,0;-#,0;±0})";
             Say(g,new(x+294,y+4,234,34),$"{state}　{points:N0}{delta}",16,active ? Gold : Paper,true,true);
@@ -177,6 +178,7 @@ internal sealed partial class MatchForm
         }
         if (game.Result != null)
         {
+            if (game.FinalStandings is { } standings) { FinalResults(g,s,standings); return; }
             if (game.Score is { } score)
             {
                 string value = score.Yakuman > 0 ? score.Limit : $"{score.Fu}符 {score.Han}翻　{score.Limit}";
@@ -197,11 +199,17 @@ internal sealed partial class MatchForm
                     foreach (int t in game.UraIndicators) Stone(g,t,884+36*j++,562,32,42);
                 }
             }
+            else if (game.NagashiWinners.Length > 0)
+            {
+                string names = string.Join("・",game.NagashiWinners.Select(i => Table.Winds[i]+"家"));
+                Say(g,new(24,460,1070,54),$"流し満貫　{names}　満貫ツモ払い",23,Gold,true);
+                Say(g,new(24,520,1070,40),"ノーテン罰符なし。本場を加算し、供託は成立者の東家に近い席へ。",18,Paper);
+            }
             else
             {
                 int count = game.Tenpai!.Count(t => t);
                 string transfer = count is 0 or 4 ? "点棒の移動なし" : "ノーテン罰符　合計3,000点";
-                string draw = game.Aborted ? "四開槓　途中流局" : $"流局　　聴牌 {count} 人　　{transfer}";
+                string draw = game.Aborted ? $"{game.AbortReason}　途中流局" : $"流局　　聴牌 {count} 人　　{transfer}";
                 Say(g,new(24,460,1070,54),draw,23,Gold,true);
                 if (game.FinalSticksSeat >= 0) Say(g,new(24,520,1070,40),$"供託 {game.Deposits:N0} 点は首位の{Table.Winds[game.FinalSticksSeat]}家へ。",18,Paper);
                 else if (game.Pot > 0) Say(g,new(24,520,1070,40),$"供託 {game.Pot:N0} 点は卓に残ります。",18,Paper);
@@ -274,6 +282,8 @@ internal sealed partial class MatchForm
                     x += 138;
                 }
             }
+            else if (v.Legal.Contains(new Move("kyuushu")))
+                ButtonAt(g,new(24,640,180,56),"九種九牌で流局",()=>Act(new("kyuushu")));
             else if (chosen >= 0)
             {
                 var rest = v.Hand.ToList();

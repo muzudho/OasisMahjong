@@ -33,7 +33,84 @@ internal sealed partial class MatchForm
             room.OnPaint(new PaintEventArgs(graphics, room.ClientRectangle));
             image.Save(Path.Combine(folder,name + ".png"));
         }
-        Require(room.Text.Contains("v0.3.1"),"caption version");
+        Require(room.Text.Contains("v0.4.0"),"caption version");
+        Render("setup");
+        using (var settingsTimer = new System.Windows.Forms.Timer { Interval=100 })
+        {
+            settingsTimer.Tick += (_,_) =>
+            {
+                var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(f => f.Text == "終局・成績の設定");
+                if (dialog == null) return;
+                settingsTimer.Stop();
+                using var picture=new Bitmap(dialog.Width,dialog.Height);
+                dialog.DrawToBitmap(picture,new(0,0,picture.Width,picture.Height));
+                picture.Save(Path.Combine(folder,"match-settings.png"));
+                ((CheckBox)dialog.Controls["extend"]!).Checked=false;
+                ((CheckBox)dialog.Controls["agari"]!).Checked=false;
+                ((ComboBox)dialog.Controls["returns"]!).SelectedIndex=0;
+                ((ComboBox)dialog.Controls["uma"]!).SelectedIndex=0;
+                dialog.DialogResult=DialogResult.OK;
+            };
+            settingsTimer.Start();
+            room.ConfigureMatch();
+            Require(room.matchRules == new MatchRules(),"match settings dialog applies choices");
+            room.matchRules=new(true,true,30000,10,20);
+        }
+        // 固定山で、追加の流局操作・結果表示・保存形式も実画面と同じ経路で確認する。
+        var people = Enumerable.Range(0,4).Select(i => new Player($"P{i}")).ToArray();
+        int[] nineWall = Enumerable.Repeat(-1,136).ToArray();
+        int[] orphans = [0,8,9,17,18,26,27,28,29,30,31,32,33];
+        for (int i = 0; i < 13; i++) nineWall[i*4] = orphans[i];
+        nineWall[52] = 6;
+        int[] counts = Tile.Count(nineWall.Where(t => t >= 0));
+        var pool = new Queue<int>(Enumerable.Range(0,34).SelectMany(t => Enumerable.Repeat(t,4-counts[t])));
+        for (int i = 0; i < nineWall.Length; i++) if (nineWall[i] < 0) nineWall[i] = pool.Dequeue();
+        room.session = new Session(people, initialGame:new Table(nineWall));
+        room.session.Reveal();
+        Render("nine-terminals-choice");
+        room.targets.Single(t => t.Area.Left == 24 && t.Area.Top == 640).Click();
+        Require(room.session.Game.AbortReason == "九種九牌", "nine terminals button");
+        Render("nine-terminals-result");
+        using (var record = System.Text.Json.JsonDocument.Parse(File.ReadAllText(room.session.Save())))
+        {
+            Require(record.RootElement.GetProperty("abortReason").GetString() == "九種九牌" &&
+                record.RootElement.GetProperty("rules").GetString() == "four-seat-v5", "abort record");
+        }
+        var nagashiPool = Enumerable.Range(0,34).SelectMany(t => Enumerable.Repeat(t,4)).ToList();
+        var nagashiWall = nagashiPool.Where(t => !Tile.Outside(t)).Take(52).ToList();
+        foreach (int t in nagashiWall) nagashiPool.Remove(t);
+        for (int i = 0; i < 70; i++)
+        {
+            int index = i%4 == 0 ? nagashiPool.FindIndex(Tile.Outside) : nagashiPool.FindIndex(t => !Tile.Outside(t));
+            if (index < 0) index = 0;
+            nagashiWall.Add(nagashiPool[index]); nagashiPool.RemoveAt(index);
+        }
+        nagashiWall.AddRange(nagashiPool);
+        var nagashi = new Table(nagashiWall.ToArray());
+        while (nagashi.Result == null)
+            nagashi.Play(nagashi.From >= 0 ? new("pass") : new("discard",nagashi.Observe().Hand[^1]));
+        room.session = new Session(people, initialGame:nagashi);
+        Render("nagashi-result");
+        using (var record = System.Text.Json.JsonDocument.Parse(File.ReadAllText(room.session.Save())))
+        {
+            Require(record.RootElement.GetProperty("nagashiWinners").EnumerateArray().Select(v => v.GetInt32()).SequenceEqual([0]) &&
+                record.RootElement.GetProperty("winningTile").ValueKind == System.Text.Json.JsonValueKind.Null, "nagashi record");
+        }
+        var finalGame = new Table(nagashiWall.ToArray(),Round.First(MatchLength.East,room.matchRules) with { Number=3 });
+        while (finalGame.Result == null)
+            finalGame.Play(finalGame.From >= 0 ? new("pass") : new("discard",finalGame.Observe().Hand[^1]));
+        room.session = new Session(people,initialGame:finalGame);
+        Render("final-standings");
+        Require(finalGame.FinalStandings is { Length:4 } standings && standings.Sum(r => r.Total) == 0 &&
+            finalGame.EndReason == MatchEndReason.AgariYame && standings[0].PlayerIndex == 3,"final standings after dealer rotation");
+        using (var record = System.Text.Json.JsonDocument.Parse(File.ReadAllText(room.session.Save())))
+        {
+            var root=record.RootElement;
+            Require(root.GetProperty("schemaVersion").GetInt32() == 5 && root.GetProperty("finalStandings").GetArrayLength() == 4 &&
+                root.GetProperty("finalStandings").EnumerateArray().Sum(row => row.GetProperty("total").GetDecimal()) == 0 &&
+                root.GetProperty("matchRules").GetProperty("returnPoints").GetInt32() == 30000,"final settlement record");
+        }
+        room.session = null;
         Render("setup");
         room.targets[2].Click();
         Render("half");
@@ -51,6 +128,7 @@ internal sealed partial class MatchForm
         Array.Fill(room.selected,0);
         room.StartGame();
         var s = room.session!;
+        Require(s.Game.Round.Rules == room.matchRules,"match rules reach the table");
         Render("mask");
         Require(s.Covered && s.Visible == null && room.targets.Count == 2, "initial mask");
         try { s.Play(s.Game.Legal[0]); throw new Exception("cover bypass"); }
