@@ -33,7 +33,7 @@ internal sealed partial class MatchForm
             room.OnPaint(new PaintEventArgs(graphics, room.ClientRectangle));
             image.Save(Path.Combine(folder,name + ".png"));
         }
-        Require(room.Text.Contains("v0.3.0"),"caption version");
+        Require(room.Text.Contains("v0.3.1"),"caption version");
         Render("setup");
         room.targets[2].Click();
         Render("half");

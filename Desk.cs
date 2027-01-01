@@ -111,6 +111,31 @@ internal sealed partial class MatchForm
         if (riichi) Fill(g,new(x,y,width,4),Color.Crimson);
     }
 
+    static void WallStrip(Graphics g, int remaining)
+    {
+        Say(g,new(26,433,78,25),"残り山",15,Mint,true);
+        // 配牌後の最大70枚。２段×２列の４枚ごとに区切る。
+        for (int i = 0; i < 70; i++)
+        {
+            int x = 109 + i/4*30 + i%4/2*12;
+            int y = 434 + i%2*12;
+            Fill(g,new(x,y,10,10),PanelInk);
+            if (i >= remaining) continue;
+            Fill(g,new(x,y,10,10),Color.FromArgb(67,128,113));
+            Fill(g,new(x,y,10,8),Mint);
+        }
+        Say(g,new(651,433,105,25),"４枚 ≈ １巡",14,Muted);
+        Say(g,new(769,433,90,25),"王牌 14枚",15,Gold,true);
+        // 王牌は補充を含め常に14枚。通常のツモ山と分けて表示する。
+        for (int i = 0; i < 14; i++)
+        {
+            int x = 867 + i/2*12, y = 434 + i%2*12;
+            Fill(g,new(x,y,10,10),Color.FromArgb(151,112,54));
+            Fill(g,new(x,y,10,8),Gold);
+        }
+        Say(g,new(960,433,137,25),"通常のツモ対象外",13,Muted);
+    }
+
     void Board(Graphics g, Session s)
     {
         var game = s.Game;
@@ -125,9 +150,9 @@ internal sealed partial class MatchForm
         ButtonAt(g,new(1015,12,82,40),"設定",busy ? null : ResetGame);
         for (int i = 0; i < 4; i++)
         {
-            int x = 23 + (i%2)*542, y = 67 + (i/2)*194;
+            int x = 23 + (i%2)*542, y = 67 + (i/2)*185;
             bool active = i == (game.Result == null ? game.Seat : game.Winner);
-            Fill(g,new(x,y,531,186),active ? Jade : PanelInk);
+            Fill(g,new(x,y,531,177),active ? Jade : PanelInk);
             Say(g,new(x+15,y+4,295,34),(active ? "▶ " : "") + s.Label(i),18,active ? Gold : Paper,true);
             string state = !game.Aborted && game.Tenpai is { } waits ? (waits[i] ? "聴牌" : "ノーテン") : game.Ready(i) && game.Result == null ? "リーチ" : "";
             int points = game.Points(i);
@@ -194,6 +219,7 @@ internal sealed partial class MatchForm
             else ButtonAt(g,new(865,626,223,52),length == MatchLength.Single ? "もう一局" : "再戦",async () => { session = null; Redraw(); await Retire(s); if (!closing) StartGame(); },true);
             return;
         }
+        WallStrip(g,game.Remaining);
         if (s.Visible is not { } v)
         {
             if (!s.Shared && s.Seats.Any(p => p.Engine == null))
