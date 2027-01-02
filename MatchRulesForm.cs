@@ -52,7 +52,7 @@ internal sealed partial class MatchForm
             Say(g,new(x+10,565,240,23),$"素点 {result.Base:+0.0;-0.0;0.0}　ウマ {result.Uma:+0;-0;0}",15,Muted);
             Say(g,new(x+10,588,240,23),$"オカ {result.Oka:+0;-0;0}",15,Muted);
         }
-        Say(g,new(28,626,475,52),notice,17,Muted);
+        SavedRecordButton(g,s);
         ButtonAt(g,new(643,626,202,52),"卓の設定へ",ResetGame);
         ButtonAt(g,new(865,626,223,52),"再戦",async () => { session=null; Redraw(); await Retire(s); if (!closing) StartGame(); },true);
     }

@@ -40,6 +40,13 @@ internal static class Program
                 return MatchForm.CheckUi(Path.GetFullPath(folder));
             }
             bool smoke = args is ["--test-launch", _];
+            if (args is ["--review",var recordPath])
+            {
+                ApplicationConfiguration.Initialize();
+                using var review=new ReplayForm(ReplayRecord.Load(Path.GetFullPath(recordPath)));
+                Application.Run(review);
+                return 0;
+            }
 
             var humans = new List<string>();
             var players = new List<EngineSpec>();

@@ -17,6 +17,8 @@ internal sealed class Session(Player[] players, MatchLength length = MatchLength
     int handNumber = 1;
     DateTimeOffset started = DateTimeOffset.UtcNow;
     int viewer = -1;
+    readonly List<ReplayFrame> replay = [];
+    public string? LastRecord { get; private set; }
     public Table Game { get; private set; } = initialGame ?? new(Round.First(length,rules));
     public string PlayerName(int index) => players[index].Name;
     public Player[] Seats => Enumerable.Range(0,4).Select(i => players[Game.Round.Player(i)]).ToArray();
@@ -26,6 +28,8 @@ internal sealed class Session(Player[] players, MatchLength length = MatchLength
         var next = Game.NextRound ?? throw new InvalidOperationException("次局がありません。");
         Hide();
         Game = new Table(next);
+        replay.Clear();
+        LastRecord=null;
         started = DateTimeOffset.UtcNow;
         handNumber++;
     }
@@ -45,7 +49,9 @@ internal sealed class Session(Player[] players, MatchLength length = MatchLength
     {
         if (Visible == null) throw new InvalidOperationException("手牌を開いてください。");
         int previous = Game.Seat;
+        BeforeMove();
         Game.Play(move);
+        replay.Add(ReplayFrame.Capture(Game,ReplayRecord.ActionName(previous,move)));
         if (previous != Game.Seat || Game.From >= 0 || Game.Result != null) Hide();
     }
 
@@ -60,7 +66,15 @@ internal sealed class Session(Player[] players, MatchLength length = MatchLength
         var move = JsonSerializer.Deserialize<Move>(await client.Command(command,token),json);
         token.ThrowIfCancellationRequested();
         if (move == null || !Game.Legal.Contains(move)) throw new InvalidDataException("エンジンの応答が合法手にありません。");
+        BeforeMove();
+        int previous=Game.Seat;
         Game.Play(move);
+        replay.Add(ReplayFrame.Capture(Game,ReplayRecord.ActionName(previous,move)));
+    }
+
+    void BeforeMove()
+    {
+        if (replay.Count == 0) replay.Add(ReplayFrame.Capture(Game,"配牌・親の第一ツモ"));
     }
 
     public string Save()
@@ -70,14 +84,16 @@ internal sealed class Session(Player[] players, MatchLength length = MatchLength
         Directory.CreateDirectory(directory);
         var record = new
         {
-            schemaVersion = 5, game = "Mahjong", rules = "four-seat-v5", matchId, handNumber,
+            schemaVersion = 6, game = "Mahjong", rules = "four-seat-v5", matchId, handNumber,
+            replay = new { schemaVersion=1, frames=replay.Count > 0 ? replay.ToArray() : [ReplayFrame.Capture(Game,"終局のみ")] },
             length = Game.Round.Length.ToString(), round = Game.Round, finished = Game.NextRound == null,
             matchRules = Game.Round.Rules, endReason = Game.EndReason?.ToString(), finalStandings = Game.FinalStandings,
             nextRound = Game.NextRound, ranking = Game.NextRound == null ? Game.Ranking : null,
             finalSticksSeat = Game.FinalSticksSeat, startedAt = started,
             finishedAt = DateTimeOffset.UtcNow, seats = Seats.Select((p,i) => new
             {
-                seat = Table.Winds[i], name = p.Name, computer = p.Engine != null, playerIndex = Game.Round.Player(i), engine = clients[Game.Round.Player(i)]?.Participant
+                seat = Table.Winds[i], name = p.Name, computer = p.Engine != null, playerIndex = Game.Round.Player(i),
+                engine = clients[Game.Round.Player(i)]?.Participant
             }),
             discards = Game.Rivers, melds = Game.Open,
             result = Game.Result, winner = Game.Winner, yaku = Game.Yaku, winningHand = Game.WinningHand,
@@ -93,6 +109,7 @@ internal sealed class Session(Player[] players, MatchLength length = MatchLength
         string path = Path.Combine(directory, "record.json");
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         JsonSerializer.Serialize(file, record, GameOasis.Shared.LocalApplications.LocalApplicationRequest.Json);
+        LastRecord=path;
         return path;
     }
 

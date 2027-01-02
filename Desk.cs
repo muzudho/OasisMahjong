@@ -39,7 +39,7 @@ internal sealed partial class MatchForm
     void Setup(Graphics g)
     {
         Say(g,new(103,35,320,58),"四人麻雀",38,Paper,true);
-        Say(g,new(105,98,920,42),"各席をクリックして、人間か思考エンジンを選んでください。",19,Mint);
+        Say(g,new(105,98,780,42),"各席をクリックして、人間か思考エンジンを選んでください。",19,Mint);
         foreach (var (mode,label) in new[] { (MatchLength.Single,"東一局"), (MatchLength.East,"東風戦"), (MatchLength.Half,"半荘") })
         {
             ButtonAt(g,new(449+(int)mode*190,42,181,50),label,() => { length=mode; Redraw(); },length==mode);
@@ -60,6 +60,7 @@ internal sealed partial class MatchForm
         ButtonAt(g,new(104,597,224,60),"遊び方と役",Help);
         ButtonAt(g,new(343,597,270,60),"終局・成績の設定",ConfigureMatch);
         ButtonAt(g,new(630,597,380,60),"対局を始める　▶",StartGame,true);
+        ButtonAt(g,new(900,98,160,42),"牌譜を開く",()=>OpenReplay());
     }
 
     void Help()
@@ -89,7 +90,7 @@ internal sealed partial class MatchForm
         ButtonAt(g,new(470,603,180,45),"卓の設定へ",ResetGame);
     }
 
-    static void Stone(Graphics g, int t, int x, int y, int width, int height, bool selected = false,
+    internal static void Stone(Graphics g, int t, int x, int y, int width, int height, bool selected = false,
         bool grey = false, bool riichi = false)
     {
         var rect = new Rectangle(x,y,width,height);
@@ -221,7 +222,7 @@ internal sealed partial class MatchForm
                 string order = string.Join("　",game.Ranking.Select((i,r) => $"{r+1}位 {Table.Winds[i]}家 {s.Seats[i].Name[..Math.Min(6,s.Seats[i].Name.Length)]} {game.Points(i):N0}"));
                 Say(g,new(26,598,1066,29),"終局　" + order,17,Mint,true);
             }
-            Say(g,new(28,626,475,52),notice,17,Muted);
+            SavedRecordButton(g,s);
             ButtonAt(g,new(643,626,202,52),"卓の設定へ",ResetGame);
             if (game.NextRound != null) ButtonAt(g,new(865,626,223,52),"次局へ　▶",ContinueMatch,true);
             else ButtonAt(g,new(865,626,223,52),length == MatchLength.Single ? "もう一局" : "再戦",async () => { session = null; Redraw(); await Retire(s); if (!closing) StartGame(); },true);

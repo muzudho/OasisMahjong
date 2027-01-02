@@ -33,7 +33,7 @@ internal sealed partial class MatchForm
             room.OnPaint(new PaintEventArgs(graphics, room.ClientRectangle));
             image.Save(Path.Combine(folder,name + ".png"));
         }
-        Require(room.Text.Contains("v0.4.0"),"caption version");
+        Require(room.Text.Contains("v0.5.0"),"caption version");
         Render("setup");
         using (var settingsTimer = new System.Windows.Forms.Timer { Interval=100 })
         {
@@ -106,7 +106,7 @@ internal sealed partial class MatchForm
         using (var record = System.Text.Json.JsonDocument.Parse(File.ReadAllText(room.session.Save())))
         {
             var root=record.RootElement;
-            Require(root.GetProperty("schemaVersion").GetInt32() == 5 && root.GetProperty("finalStandings").GetArrayLength() == 4 &&
+            Require(root.GetProperty("schemaVersion").GetInt32() == 6 && root.GetProperty("finalStandings").GetArrayLength() == 4 &&
                 root.GetProperty("finalStandings").EnumerateArray().Sum(row => row.GetProperty("total").GetDecimal()) == 0 &&
                 root.GetProperty("matchRules").GetProperty("returnPoints").GetInt32() == 30000,"final settlement record");
         }
@@ -187,6 +187,7 @@ internal sealed partial class MatchForm
                 Require(result.GetProperty("score").GetProperty("points").GetInt32() == score.Points, "record score");
             else Require(result.GetProperty("tenpai").GetArrayLength() == 4, "record draw");
         }).GetAwaiter().GetResult();
+        CheckReviewAndOptions(folder,cpu);
         Render("computer");
         room.OnFormClosing(new FormClosingEventArgs(CloseReason.UserClosing,false));
         return 0;

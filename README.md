@@ -78,8 +78,35 @@ Start-Process ./artifacts/package/OasisMahjong.exe -ArgumentList '--register-pac
 
 次のロビー起動時にローカルマッチ、エンジン、対局者２種が利用できます。ゲームオアシス v5以降の外部アプリ起動、対局者読込、牌譜フォルダー報告に対応。リーグの２者対戦には登録しません。単独起動でも遊べます。
 
-終局時に %LOCALAPPDATA%/OasisMahjong/LocalMatch/Records/ 以下に record.json を保存。席順・対局者・公開された打牌や鳴き・結果、和了形、ドラ表示牌、役・符・翻と支払い、東南西北順の持ち点と供託を記録します。配牌、山、敗者の手牌、見送りは保存しません。牌番号はエンジンのREADMEを参照してください。保存先とロビーは別です。
+終局時に %LOCALAPPDATA%/OasisMahjong/LocalMatch/Records/ 以下に record.json を保存。席順・対局者・打牌や鳴き・結果、和了形、ドラ表示牌、役・符・翻と支払い、東南西北順の持ち点と供託を記録します。新しい牌譜は検討用に全員の手牌と見送りを含む各手順の状態も保存します。保存は終局後のみで、山の内容は保存しません。対局中にエンジンへ渡すのは自分の手牌と公開情報だけです。牌番号はエンジンのREADMEを参照してください。保存先とロビーは別です。
 
-牌譜のschemaVersionは5、rulesはfour-seat-v5。abortReasonに途中流局の理由、nagashiWinnersに流し満貫の全成立席を保存します。流し満貫は通常の和了牌がないためwinnerは-1、winningTileとscoreはnullです。精算はtransfers・pointsを参照してください。matchRulesは対局設定、endReasonは終了理由、finalStandingsは最終成績（未終了・東一局ではnull）です。成績のplayerIndexは最初の席順です。
+牌譜のschemaVersionは6、rulesはfour-seat-v5（採用ルールの変更なし）。abortReasonに途中流局の理由、nagashiWinnersに流し満貫の全成立席を保存します。流し満貫は通常の和了牌がないためwinnerは-1、winningTileとscoreはnullです。精算はtransfers・pointsを参照してください。matchRulesは対局設定、endReasonは終了理由、finalStandingsは最終成績（未終了・東一局ではnull）です。成績のplayerIndexは最初の席順です。
+
+## 牌譜の再生・検討
+
+開始画面の［牌譜を開く］、または終局画面の［この局を検討］で開きます。`OasisMahjong.exe --review path/to/record.json`でも起動できます。１ファイルは１局です。
+
+- 最初／一手戻る／一手進む／最後、自動再生・停止、下のスライダーで手順を移動します。左右キー・Home・Endでも移動できます。
+- 席の選択で見る手牌を切り替えます。14枚相当の手牌では捨てる候補をクリックし、捨てた後の形の待ちを比較できます。ここでの待ちは役・フリテン・残り枚数を含む和了可否の判定ではありません。
+- ［対局条件］で対局者、エンジンの版・バイナリ識別値・実際に送信したオプションとSeedを確認できます。
+- 新形式の`replay.schemaVersion=1`の`frames`は、配牌・親の第一ツモと各選択後の手牌・河・副露・点数などのスナップショットです。戻す操作は当時の状態を表示するだけで、エンジンや対局を再実行しません。
+- 古い牌譜は公開された手順・河・副露・終局結果を再生します。記録されていない途中の手牌・点数・ドラは補いません。鳴きに使った赤牌の内訳も途中では不明な場合があります。保存済みの和了者の手牌は終局で表示できます。
+
+## 思考機能の比較
+
+ベークライトは`get_options`でゲームオアシスのユニバーサルフォームズ形式を返します。対局者のエンジンオプションで機能別のbooleanを変更すると、その値を`setoption`で送信します。８機能の初期値はすべてOnです。和了優先は共通です。
+
+| オプション | 機能 |
+|---|---|
+| UseHandShape | 面子・対子・搭子などの手牌の形を評価 |
+| UseRiichi | リーチを選択 |
+| UseUkeire | リーチ候補の残り待ち枚数を評価（UseRiichiと併用） |
+| UseGenbutsu | 他家リーチに対して現物を評価 |
+| KeepRedFives | 赤五を残す評価 |
+| CallYakuhai | 役牌のポン・大明槓を選択 |
+| PreferKan | 暗槓・加槓を選択 |
+| DeclareKyuushu | 九種九牌を宣言 |
+
+RandomOnly=trueは和了優先以外を無作為に選ぶ比較用モードで、８機能の設定を使用しません。Seedはエンジン内の選択用で、配牌・山の乱数種ではありません。１機能ずつOffにした対局者を作り、他の設定を揃えて比較できます。シャンテン探索、打点や順位を使う押し引きなどの強化は今回追加していません。今後の思考機能にも独立したオプションを設けます。
 
 MIT License。接続部分の由来は THIRD-PARTY-NOTICES.md を参照してください。
